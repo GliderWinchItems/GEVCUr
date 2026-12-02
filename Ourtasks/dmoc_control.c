@@ -327,7 +327,7 @@ void dmoc_control_GEVCUBIT08(struct DMOCCTL* pdmocctl, struct CANRCVBUF* pcan)
 void dmoc_control_GEVCUBIT09(struct DMOCCTL* pdmocctl, struct CANRCVBUF* pcan)
 {
 /* cid_dmoc_speed,     NULL,GEVCUBIT09,0,I16_X6); */
-/* 0x23B CANID_DMOC_SPEED:     I16_X6,DMOC: Actual Speed (rpm?) */
+/* 0x476 (0x23B) CANID_DMOC_SPEED:     I16_X6,DMOC: Actual Speed (rpm?) */
 
 	pdmocctl->activityctr += 1;
 
@@ -335,8 +335,9 @@ void dmoc_control_GEVCUBIT09(struct DMOCCTL* pdmocctl, struct CANRCVBUF* pcan)
 // INVERT is TEMPORARY fix until DMOC ccShell parameters can be made to match the winch sense of forward	
 	pdmocctl->speedact = (((pcan->cd.uc[0] << 8) | pcan->cd.uc[1]) - pdmocctl->lc.speedoffset) * INVERT ;
 
-	// DMOC status
-	pdmocctl->dmocstaterep = (pcan->cd.uc[6] >> 4);
+	// DMOC status (bit 3 should not come on, but the following assures the switch statement is in-bounds)
+	pdmocctl->dmocstaterep  = (pcan->cd.uc[6] >> 4) & 0x7; // 0-7 are valid sequence states
+	pdmocctl->dmocstaterep3 = (pcan->cd.uc[6] >> 4) & 0x8; // What is this? Save it.
 
         //actually, the above is an operation status report which doesn't correspond
         //to the state enum so translate here.
@@ -387,7 +388,7 @@ void dmoc_control_GEVCUBIT09(struct DMOCCTL* pdmocctl, struct CANRCVBUF* pcan)
          pdmocctl->dmocstateact = DMOC_POWERDOWN;
 				break;
 
-	case 7: //LOS
+	case 7: //LOS = Loss of signal(???)
             pdmocctl->dmocstateact =  DMOC_DISABLED;
             pdmocctl->dmocstatefaulted = TRUE;
             break;
@@ -469,6 +470,8 @@ void dmoc_control_CANsend(struct DMOCCTL* pdmocctl)
 	int32_t ntmp1;
 
 	if (pdmocctl->sendflag == 0) return; // Return when not flagged to send.
+	
+	/* The timer (see dmoc_control_time above) sets this flag. */
 	pdmocctl->sendflag = 0; // Reset flag
 
 	/* Final sanity check: requested torque is within limits. */

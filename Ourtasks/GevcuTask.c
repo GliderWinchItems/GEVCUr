@@ -156,7 +156,15 @@ void StartGevcuTask(void const * argument)
 	gevcu_func_init_canfilter(&gevcufunction);
 #endif
 
-	
+		/* Control law mode. Selection hard coded. */
+	dmocctl[0].lmode = 0;	
+		/* These get reinitialized later after ARM, since there is a weak
+		   provision for changing some parameters online. 
+		   If these are not initialized early the 464 and 466 CAN msgs that
+		   use DMOC offsets will not have the offset values set resuling in
+		   payloads that should have offsets for an intended zero command.*/
+		dm1_idx_v_struct_hardcode_params(&dmocctl[0].lc, dmocctl[0].lmode);
+
 	/* lcdprintf buffers */
 	gevcufunction.pbuflcd1 = getserialbuf(&HUARTLCD,32);
 	if (gevcufunction.pbuflcd1 == NULL) morse_trap(401);

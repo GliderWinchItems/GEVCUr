@@ -122,6 +122,9 @@ volatile struct CAN_POOLBLOCK* volatile pxprv;	// pxprv->plinknext points to msg
 	uint32_t	bogusct;	// Count of bogus CAN IDs rejected
 	s8 	ret;		   // Return code from routine call
 
+	uint32_t error_rectec; // CAN_ESR 
+  uint32_t error_rectec_max; // Max of error_rectec
+
 	uint8_t canidx;
 };
 

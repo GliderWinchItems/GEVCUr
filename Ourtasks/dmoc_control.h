@@ -37,12 +37,12 @@
 		DMOC_MODESPEED
 	};
 
-        enum OperationState {
-		DMOC_DISABLED = 0,
-		DMOC_STANDBY = 1,
-		DMOC_ENABLE = 2,
+    enum OperationState {
+		DMOC_DISABLED  = 0,
+		DMOC_STANDBY   = 1,
+		DMOC_ENABLE    = 2,
 		DMOC_POWERDOWN = 3,
-DMOC_INIT = 15 
+        DMOC_INIT      = 15 
 	};
 
 enum DMOC_CONTROL_STATE
@@ -101,6 +101,7 @@ struct DMOCCTL
 	uint8_t dmocstatenew; // DMOC state requested
 	uint8_t dmocstateact; // DMOC state actual
 	uint8_t dmocstaterep; // DMOC state reported (latest)
+	uint8_t dmocstaterep3;// DMOC state reported (bit 3)
 	uint8_t dmocopstate;  // DMOC operation state
 	uint8_t dmocgear;     // DMOC gear selection
 	uint8_t dmocstatefaulted; // 1 = faulted

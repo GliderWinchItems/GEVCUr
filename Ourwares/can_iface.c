@@ -583,3 +583,21 @@ void HAL_CAN_RxFifo1MsgPendingCallback(CAN_HandleTypeDef *phcan)
 	unloadfifo(phcan, CAN_RX_FIFO1);
 	return;
 }
+/* *********************************************************************
+ * void HAL_CAN_ErrorCallback(CAN_HandleTypeDef *hcan);
+ * @brief	: SCE interrupt callback 
+ * @param	: phcan = pointer to 'MX CAN handle (control block)
+ * @return	: 
+ * *********************************************************************/
+extern struct CAN_CTLBLOCK* pctl0;	// Pointer to CAN1 control block
+void CAN1_SCE_IRQHandler(void)
+{
+return;	
+
+//  pctl0->error_rectec = &hcan1->Instance->CAN_ESR;
+//  if (pctl0->error_rectec > pctl0->error_rectec_max)
+//  	pctl0->error_rectec_max = pctl0->error_rectec;
+    //return;
+}
+
+
