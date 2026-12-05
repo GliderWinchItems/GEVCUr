@@ -279,8 +279,8 @@ int lcdi2cprintf(struct LCDI2C_UNIT** pplb, int row, int col, const char *fmt, .
 
 	/* Overrun stall. Wait for open buffer position. */
 	// This prevents the *NEXT* entry into this routine from overrunning
-#define QDELAY2  10	// Number of polls before quitting
-#define OSDELAY2 15 // Number of os ticks for each poll delay
+#define QDELAY2  15	// Number of polls before quitting
+#define OSDELAY2 20  // Number of os ticks for each poll delay
 	ct = 0;
 	while ((padd == ptaken) && (ct++ < QDELAY2)) osDelay(OSDELAY2);
 	if (ct >= QDELAY2) morse_trap(385);
@@ -334,7 +334,7 @@ int lcdi2cputs(struct LCDI2C_UNIT** pplb, int row, int col, char* pchr)
 	// This prevents the *NEXT* entry into this routine from overrunning
 	ct = 0;
 	while ((padd == ptaken) && (ct++ < QDELAY2)) osDelay(OSDELAY2);
-	if (ct >= QDELAY2) morse_trap(385);
+	if (ct >= QDELAY2) morse_trap(386);
 
 	return tmp; 
 }

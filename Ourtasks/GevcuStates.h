@@ -22,5 +22,7 @@ void GevcuStates_GEVCU_ACTIVE(void);
 void GevcuStates_GEVCU_ARM_TRANSITION(void);
 void GevcuStates_GEVCU_ARM(void);
 
+void update_state(uint8_t major, uint8_t substate);
+
 #endif
 

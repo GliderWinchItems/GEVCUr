@@ -31,6 +31,9 @@ The CL calibration and ADC->pct position is done via ADC new readings notificati
 #include "dmoc_control.h"
 #include "LEDTask.h"
 #include "shiftregbits.h"
+#include "mc_state_send.h"
+#include "GevcuEvents.h"
+#include "GevcuStates.h"
 
 #include "main.h"
 
@@ -66,9 +69,10 @@ void GevcuEvents_01(void)
 	/* Switch going to SAFE interrupt all other non-startup states. */
 	if (gevcufunction.psw[PSW_PR_SAFE]->db_on == SWP_CLOSE)
 	{ // Go to safe now (unless still in OTO initialization).
-		if (gevcufunction.state != GEVCU_INIT)
+		if (gevcufunction.launchstate.state != GEVCU_INIT)
 		{
-			gevcufunction.state = GEVCU_SAFE_TRANSITION;
+			// OLD: gevcufunction.state = GEVCU_SAFE_TRANSITION;
+			update_state(MC_SAFE, MCS_SAFE_XXTO); // Update state and send CAN msg
 		}
 	}
 	return;
@@ -142,6 +146,9 @@ void GevcuEvents_04(void)
 
 	/* Keepalive and torque command for DMOC */
 	dmoc_control_time(&dmocctl[0], gevcufunction.swtim1ctr);
+
+	/* MC state CAN msg heartbeats. */
+	mc_state_send_hb();
 
 	return;
 }

@@ -15,6 +15,7 @@
 #include "stm32f4xx_hal.h"
 #include "adc_idx_v_struct.h"
 #include "CanTask.h"
+#include "../../docs-common/defines/mc_state_defines.h"
 
 /* 
 =========================================      
@@ -127,6 +128,14 @@ enum GEVCU_STATE
 	CL_ACTIVE,
 };
 
+
+struct LAUNCHSTATE 
+{
+	uint8_t state;     // MC state major
+	uint8_t substate;  // MC substate
+	uint8_t config;    // Drum et al.
+};
+
 /* Fault codes */
 enum GEVCU_FAULTCODE
 {
@@ -142,18 +151,6 @@ enum GEVCU_CMD_CODES
 	ADCSPARE,			// PC5 IN15 - 5V ratiometric spare
 	ADCINTERNALTEMP,  // IN17     - Internal temperature sensor
 	ADCINTERNALVREF,  // IN18     - Internal voltage reference
-};
-
-/* GevcuTask states. */
-enum GEVCU_STATES
-{
-	GEVCU_INIT,   // 
-	GEVCU_SAFE_TRANSITION,
-	GEVCU_SAFE,
-	GEVCU_ACTIVE_TRANSITION,
-	GEVCU_ACTIVE,
-	GEVCU_ARM_TRANSITION,
-	GEVCU_ARM,
 };
 
 /* CAN msg array index names. */
@@ -233,9 +230,12 @@ struct GEVCUFUNCTION
 
 	uint8_t safesw_prev; // Safe/Active switch previous state
 
+	struct LAUNCHSTATE launchstate; // MC launch state
+	/* OLD GEVCUr version
 	uint8_t state;      // Gevcu main state
 	uint8_t substateA;  // 
 	uint8_t substateB;  // spare substate 
+	uint8_t config;     // Drum number bits(1:0) */
 
 	/* CAN msgs */
 	struct CANTXQMSG canmsg[NUMCANMSGS];

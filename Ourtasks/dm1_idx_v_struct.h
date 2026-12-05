@@ -14,7 +14,7 @@
 #include "stm32f4xx_hal.h"
 #include "CanTask.h"
 #include "controlpanel_items.h"
-#include "mastercontroller_states.h"
+//#include "mastercontroller_states.h"
 
 /*
 01/17/2025 email: The modes that come to mind are--

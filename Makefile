@@ -163,6 +163,7 @@ C_SOURCES += Ourtasks/lcd_hd44780_i2c.c
 C_SOURCES += Ourtasks/LcdTask.c
 C_SOURCES += Ourtasks/LcdmsgsetTask.c
 C_SOURCES += Ourtasks/CID004Task.c
+C_SOURCES += Ourtasks/mc_state_send.c
 
 
 # /* USER CODE END */ 

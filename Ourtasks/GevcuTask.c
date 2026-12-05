@@ -181,7 +181,8 @@ void StartGevcuTask(void const * argument)
 	if (gevcufunction.swtimer1 == NULL) {morse_trap(404);}
 
 	/* Initial startup state */
-	gevcufunction.state = GEVCU_INIT;
+	// old: gevcufunction.launchstate.state = GEVCU_INIT;
+	update_state(MC_INIT, MCS_INIT_OTO); // Update state and send CAN msg
 
 	/* Some initialization for contactor control. */
 	contactor_control_init();
@@ -290,34 +291,39 @@ void StartGevcuTask(void const * argument)
 
   /* ========= States =============================== */
 
-		switch (gevcufunction.state)
+		/* Major states */
+		switch (gevcufunction.launchstate.state)
 		{
 		case GEVCU_INIT:
 			GevcuStates_GEVCU_INIT();
 			break;
 
-		case GEVCU_SAFE_TRANSITION:
-			GevcuStates_GEVCU_SAFE_TRANSITION();
-			break;
+//	case GEVCU_SAFE_TRANSITION:
+//			GevcuStates_GEVCU_SAFE_TRANSITION();
+//			break;
+
 		case GEVCU_SAFE:
 			GevcuStates_GEVCU_SAFE();
 			break;
 
-		case GEVCU_ACTIVE_TRANSITION:
-			GevcuStates_GEVCU_ACTIVE_TRANSITION();
-			break;
+//		case GEVCU_ACTIVE_TRANSITION:
+//			GevcuStates_GEVCU_ACTIVE_TRANSITION();
+//			break;
+
 		case GEVCU_ACTIVE:
 			GevcuStates_GEVCU_ACTIVE();
 			break;
 
-		case GEVCU_ARM_TRANSITION:
-			GevcuStates_GEVCU_ARM_TRANSITION();
-			break;
+//		case GEVCU_ARM_TRANSITION:
+//			GevcuStates_GEVCU_ARM_TRANSITION();
+//			break;
+
 		case GEVCU_ARM:
 			GevcuStates_GEVCU_ARM();
 			break;
 
 		default:
+			morse_trap(415); // Programming error
 			break;
 		}
   /* ========= Update outputs ======================= */

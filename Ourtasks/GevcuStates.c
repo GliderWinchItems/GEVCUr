@@ -31,6 +31,7 @@
 #include "LcdTask.h"
 #include "LcdmsgsetTask.h"
 #include "dm1_idx_v_struct.h"
+#include "mc_state_send.h"
 
 #define GEVCULCDMSGDELAY 32 // Minimum number of time ticks between LCD msgs
 #define GEVCULCDMSGLONG (128*30) // Very long delay
@@ -38,15 +39,25 @@
 extern struct LCDI2C_UNIT* punitd4x20; // Pointer LCDI2C 4x20 unit
 extern uint8_t deh_rig; // 3 == deh's f4 detected; not 3 == someone else's f4 
 
-enum GEVCU_INIT_SUBSTATEA
-{
-	GISA_OTO,  
-	GISA_WAIT,
-};
+
 
 /* Flag queue LCD msg only once. defaultTask will call these lcdprintf functions. */
 static uint8_t msgflag = 0; // 0 = send; 1 = don't send
 static uint8_t msgslow = 0; // Counter for pacing repeated msgs
+
+/* *************************************************************************
+ * void update_state(uint8_t major, uint8_t substate);
+ * @brief	: Update MC state and sende CAN msg.
+ * @param	: major - Major state (docs_common/defines/see mc_state_defines.h
+ * @param   : substate - Substate
+ * *************************************************************************/
+void update_state(uint8_t major, uint8_t substate)
+{
+	gevcufunction.launchstate.state    = major;    // Next MAJOR state
+	gevcufunction.launchstate.substate = substate; // SUBSTATE Transition  
+	mc_state_send_can(); // Sends CAN msg with states
+	return;
+}
 
 /* *************************************************************************
  * void payloadfloat(uint8_t *po, float f);
@@ -68,7 +79,6 @@ void payloadfloat(uint8_t *po, float f)
 	*(po + 3) = ff.ui[3];
 	return;
 }
-
 /* *************************************************************************
  * void GevcuStates_GEVCU_INIT(void);
  * @brief	: Initialization sequence: One Time Only
@@ -90,9 +100,13 @@ void GevcuStates_GEVCU_INIT(void)
 
 	uint8_t loopctr = 0;
 
-	switch (gevcufunction.substateA)
-	{
-	case GISA_OTO: // Cycle Safe/Active sw.
+   switch (gevcufunction.launchstate.substate)
+   {
+	case MCS_INIT_OTO: // Cycle Safe/Active sw.
+
+	/* Control law mode. Selection hard coded. */
+	dmocctl[0].lmode = 0;	
+	lmode_init = 0;	
 
 		/* Wait for task that instantiates the LCD display. */
 		while ((punitd4x20 == NULL) && (loopctr++ < 10)) osDelay(10);
@@ -103,10 +117,6 @@ void GevcuStates_GEVCU_INIT(void)
 		/* Wait for calib_control_lever.c to complete calibrations. */
 		if (flag_clcalibed == 0) 
 			break;
-
-	/* Control law mode. Selection hard coded. */
-	dmocctl[0].lmode = 0;	
-	lmode_init = 0;	
 
 		/* Queue LCD msg to be sent once. */
 		if (msgflag == 0)
@@ -135,10 +145,12 @@ void GevcuStates_GEVCU_INIT(void)
 		}
 		xQueueSendToBack(LEDTaskQHandle,&led_safe,portMAX_DELAY);
 		msgflag = 0; // Allow next LCD msg to be sent once
-		gevcufunction.substateA = GISA_WAIT;
+
+		update_state(MC_INIT, MCS_INIT_WAIT); // Update state and send CAN msg
+		// OLD: gevcufunction.substateA = GISA_WAIT;
 		break;
 
-	case GISA_WAIT: // More OTO to do here?
+	case MCS_INIT_WAIT: // OLD: GISA_WAIT: // More OTO to do here?
 		if (gevcufunction.psw[PSW_PR_SAFE]->db_on == SWP_OPEN )
 		{ // Here SAFE/ACTIVE switch is in ACTIVE position
 			if (msgflag == 0)
@@ -154,12 +166,15 @@ void GevcuStates_GEVCU_INIT(void)
 		/* Transition into safe mode,. */
 		msgflag = 0; // Allow next LCD msg to be sent once
 		msgslow = 255; // Pacing counter 
-		gevcufunction.state = GEVCU_SAFE_TRANSITION;
+
+		update_state(MC_SAFE, MCS_SAFE_XXTO); // Update state and send CAN msg
+		// OLD: gevcufunction.state = GEVCU_SAFE_TRANSITION;
 		break;
 
-		default:
-			break;
-	}
+	default:
+		morse_trap(416);
+		break;
+   }
 	return;
 }
 /* *************************************************************************
@@ -174,6 +189,7 @@ static void lcdi2cmsg3c(union LCDSETVAR u){lcdi2cputs(&punitd4x20,GEVCUTSK,0,"CO
 static void lcdi2cmsg3d(union LCDSETVAR u){lcdi2cputs(&punitd4x20,GEVCUTSK,0,"CONTACTOR NOT INITed");}
 #endif
 
+/* SUBSTATE of MAJOR state: SAFE */
 void GevcuStates_GEVCU_SAFE_TRANSITION(void)
 {
 //	void (*ptr2)(void) = &lcdmsg3; // LCD msg pointer
@@ -185,11 +201,11 @@ void GevcuStates_GEVCU_SAFE_TRANSITION(void)
 		 if (LcdmsgsetTaskQHandle != NULL)
 	    	xQueueSendToBack(LcdmsgsetTaskQHandle, &lcdi2cfunc, 0);
 	}
-      led_safe.mode    = LED_BLINKFAST; // LED_SAFE blinking
-		led_arm_pb.mode  = LED_OFF; // ARM Pushbutton LED
-		led_arm.mode     = LED_OFF; // ARM LED
-		led_prep_pb.mode = LED_OFF; // PREP Pushbutton LED
-		led_prep.mode    = LED_OFF; // PREP LED
+	led_safe.mode    = LED_BLINKFAST; // LED_SAFE blinking
+	led_arm_pb.mode  = LED_OFF; // ARM Pushbutton LED
+	led_arm.mode     = LED_OFF; // ARM LED
+	led_prep_pb.mode = LED_OFF; // PREP Pushbutton LED
+	led_prep.mode    = LED_OFF; // PREP LED
 	xQueueSendToBack(LEDTaskQHandle, &led_safe   ,portMAX_DELAY);
 	xQueueSendToBack(LEDTaskQHandle, &led_arm_pb ,portMAX_DELAY);
 	xQueueSendToBack(LEDTaskQHandle, &led_arm    ,portMAX_DELAY);
@@ -245,7 +261,9 @@ void GevcuStates_GEVCU_SAFE_TRANSITION(void)
    	led_safe.mode    = LED_ON;
 	xQueueSendToBack(LEDTaskQHandle, &led_safe   ,portMAX_DELAY);
 	msgflag = 0; // Allow next LCD msg to be sent once
-	gevcufunction.state = GEVCU_SAFE;
+
+	// OLD: gevcufunction.state = GEVCU_SAFE;
+	update_state(MC_SAFE, MCS_SAFE_MAIN); // Update state and send CAN msg
 	return;
 }
 /* *************************************************************************
@@ -258,6 +276,13 @@ static void lcdi2cmsg4(union LCDSETVAR u){lcdi2cputs(&punitd4x20,           GEVC
 
 void GevcuStates_GEVCU_SAFE(void)
 {
+   switch(gevcufunction.launchstate.substate)
+   {
+   case MCS_SAFE_XXTO: // Transition to SAFE
+   	GevcuStates_GEVCU_SAFE_TRANSITION();
+   	break;
+
+   case MCS_SAFE_MAIN:
 	if (msgflag == 0)
 	{ 
 		msgflag = 1; // Don't keep banging away with the same msg
@@ -269,7 +294,9 @@ void GevcuStates_GEVCU_SAFE(void)
 	if (gevcufunction.psw[PSW_PR_SAFE]->db_on == SWP_OPEN )
 	{ // Here SAFE/ACTIVE switch is in ACTIVE position
 		msgflag = 0; // Allow next LCD msg to be sent once
-		gevcufunction.state = GEVCU_ACTIVE_TRANSITION;
+
+		// OLD: gevcufunction.state = GEVCU_ACTIVE_TRANSITION;
+		update_state(MC_PREP, MCS_PREP_XXTO); // Update state and send CAN msg
 
 		led_safe.mode = LED_OFF; // LED_SAFE off
 		xQueueSendToBack(LEDTaskQHandle,&led_safe,portMAX_DELAY);
@@ -282,8 +309,9 @@ void GevcuStates_GEVCU_SAFE(void)
 
 		/* Set the last received contactor response to bogus. */
 		cntctrctl.cmdrcv = 0x8f; // Connect cmd w bogus response code
-		return;
 	}
+	break;
+   }
 	return;
 }
 /* *************************************************************************
@@ -309,7 +337,9 @@ void GevcuStates_GEVCU_ACTIVE_TRANSITION(void)
 	{ // Here SAFE/ACTIVE switch is now in SAFE (CLOSE) position
 		/* Go back into safe mode,. */
 		msgflag = 0; // Allow next LCD msg to be sent once
-		gevcufunction.state = GEVCU_SAFE_TRANSITION;
+
+		// OLD: gevcufunction.state = GEVCU_SAFE_TRANSITION;
+		update_state(MC_SAFE, MCS_SAFE_XXTO); // Update state and send CAN msg
 		return;
 	}
 
@@ -335,13 +365,18 @@ void GevcuStates_GEVCU_ACTIVE_TRANSITION(void)
 	xQueueSendToBack(LEDTaskQHandle,&led_arm_pb,portMAX_DELAY);
 
 	msgflag = 0; // Allow next LCD msg to be sent once
-	gevcufunction.state = GEVCU_ACTIVE;
+
+	// OLD: gevcufunction.state = GEVCU_ACTIVE;
+	update_state(MC_PREP, MCS_PREP_MAIN); // Update state and send CAN msg	
 	return;
 }
 /* *************************************************************************
  * void GevcuStates_GEVCU_ACTIVE(void);
  * @brief	: Contactor & DMOC are ready. Keep fingers to yourself.
  * *************************************************************************/
+/*
+	NOTE: ==== GEVCU_ACTIVE and PREP are the same. see "docs_common/defines/mc_state_defines.h"
+*/
 //  20 chars will over-write all display chars from previous msg:       12345678901234567890
 //static void lcdmsg6   (void)             {lcdprintf (&gevcufunction.pbuflcd3,GEVCUTSK,0,"GEVCU_ACTIVE        ");}
 static void lcdi2cmsg6(union LCDSETVAR u){lcdi2cputs(&punitd4x20,           GEVCUTSK,0,"GEVCU_PREP          ");}
@@ -349,6 +384,13 @@ static void lcdi2cmsg6(union LCDSETVAR u){lcdi2cputs(&punitd4x20,           GEVC
 
 void GevcuStates_GEVCU_ACTIVE(void)
 {
+   switch(gevcufunction.launchstate.substate)
+   {
+   case MCS_PREP_XXTO: // Transition to ACTIVE
+   	GevcuStates_GEVCU_ACTIVE_TRANSITION();
+   	break;
+
+   case MCS_PREP_MAIN: //    	
 	if (msgflag == 0)
 	{ 
 		msgflag = 1; // Don't keep banging away with the same msg
@@ -360,7 +402,9 @@ void GevcuStates_GEVCU_ACTIVE(void)
 
 	if (gevcufunction.psw[PSW_PR_SAFE]->db_on == SWP_CLOSE )
 	{ // Here SAFE/ACTIVE switch is in ACTIVE position
-		gevcufunction.state = GEVCU_SAFE_TRANSITION;
+
+		// OLD: gevcufunction.state = GEVCU_SAFE_TRANSITION;
+		update_state(MC_SAFE, MCS_SAFE_XXTO); // Update state and send CAN msg		
 		msgflag = 0; // Allow next LCD msg to be sent once
 		return;
 	}	
@@ -377,8 +421,10 @@ void GevcuStates_GEVCU_ACTIVE(void)
 	xQueueSendToBack(LEDTaskQHandle,&led_prep,portMAX_DELAY);
 
 	msgflag = 0; // Allow next LCD msg to be sent once
-	gevcufunction.state = GEVCU_ARM_TRANSITION;
+	// OLD: gevcufunction.state = GEVCU_ARM_TRANSITION;
+	update_state(MC_ARMED, MCS_ARMED_XXTO); // Update state and send CAN msg
 	return;
+   }
 }
 /* *************************************************************************
  * void GevcuStates_GEVCU_ARM_TRANSITION(void);
@@ -389,7 +435,7 @@ static void lcdi2cmsg7(union LCDSETVAR u){lcdi2cputs(&punitd4x20, GEVCUTSK,0,"AR
 static void lcdi2cmsg8(union LCDSETVAR u){lcdi2cputs(&punitd4x20, GEVCUTSK,0,"GEVCU_ARM           ");}
 
 void GevcuStates_GEVCU_ARM_TRANSITION(void)
-{
+{ 
 	/* Make sure Op has CL in zero position. */
 	if (clfunc.curpos > 0)
 	{
@@ -417,7 +463,9 @@ void GevcuStates_GEVCU_ARM_TRANSITION(void)
 	xQueueSendToBack(LEDTaskQHandle,&led_arm,portMAX_DELAY);
 
 	msgflag = 0; // Allow next LCD msg to be sent once
-	gevcufunction.state = GEVCU_ARM;
+
+	// OLD: gevcufunction.state = GEVCU_ARM;
+	update_state(MC_ARMED, MCS_ARMED_MAIN); // Update state and send CAN msg
 	return;
 }
 /* *************************************************************************
@@ -426,12 +474,22 @@ void GevcuStates_GEVCU_ARM_TRANSITION(void)
  * *************************************************************************/
 void GevcuStates_GEVCU_ARM(void)
 {
+    switch(gevcufunction.launchstate.substate)
+   {
+   case MCS_ARMED_XXTO: // Transition to ACTIVE
+   	GevcuStates_GEVCU_ARM_TRANSITION();
+   	break;
+
+   case MCS_ARMED_MAIN:   	
+
 led_arm.mode = LED_ON; // ARM state LED
 xQueueSendToBack(LEDTaskQHandle,&led_arm,portMAX_DELAY);	
 	if (gevcufunction.psw[PSW_PR_SAFE]->db_on == SWP_CLOSE )
 		
 	{ // Here SAFE/ACTIVE switch is in ACTIVE position
-		gevcufunction.state = GEVCU_SAFE_TRANSITION;
+		// OLD: gevcufunction.state = GEVCU_SAFE_TRANSITION;
+		update_state(MC_SAFE, MCS_SAFE_XXTO); // Update state and send CAN msg	
+
 		msgflag = 0; // Allow next LCD msg to be sent once
 		return;
 	}
@@ -451,7 +509,8 @@ xQueueSendToBack(LEDTaskQHandle,&led_arm,portMAX_DELAY);
 		/* Be sure to update LCD msg. */
 		msgflag = 0;
 
-		gevcufunction.state = GEVCU_ACTIVE_TRANSITION;
+		// OLD: gevcufunction.state = GEVCU_ACTIVE_TRANSITION;
+		update_state(MC_PREP, MCS_PREP_XXTO); // Update state and send CAN msg
 		return;		
 	}
 
@@ -499,6 +558,7 @@ xQueueSendToBack(LEDTaskQHandle,&led_arm,portMAX_DELAY);
 	      break;
 	   }
 	}
-	return;
+  }
+  return;
 }
 

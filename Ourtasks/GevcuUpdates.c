@@ -18,6 +18,8 @@
 #include "contactor_control.h"
 #include "dmoc_control.h"
 #include "calib_control_lever.h"
+#include "GevcuStates.h"
+#include "mc_state_send.h"
 
 #include "morse.h"
 
@@ -35,7 +37,7 @@ void GevcuUpdates(void)
 	contactor_control_CANsend();
 	
 	/* DMOC CAN msg sending. */
-	if (gevcufunction.state == GEVCU_ARM)
+	if (gevcufunction.launchstate.state == GEVCU_ARM)
 	{
 		dmocctl[0].dmocopstate = DMOC_ENABLE;
 	}
@@ -53,6 +55,9 @@ void GevcuUpdates(void)
 	{
 		gevcufunction.outstat &= ~CNCTOUT05KA;	
 	}
+
+	/* MC state heartbeat. */
+	 mc_state_send_hb();
 
 	/* Reset new & various flags. */
 	gevcufunction.evstat &= ~(
