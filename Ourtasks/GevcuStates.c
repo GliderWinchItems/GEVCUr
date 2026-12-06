@@ -88,7 +88,6 @@ static void lcdi2cmsg1(union LCDSETVAR u){lcdi2cputs(&punitd4x20,           GEVC
 static void lcdi2cmsg2a(union LCDSETVAR u){lcdi2cputs(&punitd4x20,           GEVCUTSK, 0,"SWITCH TO SAFE      ");}// LCD i2c
 
 static uint8_t lmode_init; // Init switch
-//static uint8_t lmode; // Control law mode in use
 
  /* LCDI2C 4x20 msg. */
 static struct LCDMSGSET lcdi2cfunc;

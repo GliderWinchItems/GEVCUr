@@ -31,7 +31,7 @@ CANID_MC_STATE; // '26000000','MC',1,5,'U8_U8','MC: Launch state msg'
 
 static  int8_t sw_oto = 0; // One time init switch
 static struct CANTXQMSG mcstatecan; // CAN msg for sending MC states
-static uint16_t statetimectr;
+static uint32_t statetimectr;
 
 struct LAUNCHSTATE launchstate;
 

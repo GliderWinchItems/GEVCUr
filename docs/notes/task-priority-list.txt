@@ -1,0 +1,45 @@
+12/02/26
+Order of task creation in main
+
+osThreadDef(defaultTask, StartDefaultTask, osPriorityNormal, 0, 448);
+Thrdret = xSerialTaskSendCreate(osPriorityNormal+0);	// Create task and set Task priority
+ret = xSerialTaskReceiveCreate(osPriorityNormal+0);
+Qidret = xCdcTxTaskSendCreate(osPriorityNormal+0); // arg = Priority level
+Qidret = xCanTxTaskCreate(osPriorityNormal+2, 64); // CanTask priority, Number of msgs in queue
+xMailboxTaskCreate(osPriorityNormal+2); // (arg) = priority
+xGatewayTaskCreate(osPriorityNormal+1); // (arg) = priority
+Thrdret = xGevcuTaskCreate(osPriorityNormal+2); // (arg) = priority
+Thrdret = xSpiOutTaskCreate(osPriorityNormal+1);
+Thrdret = xBeepTaskCreate(osPriorityNormal+0, 32);
+Thrdret = xLEDTaskCreate(osPriorityNormal+0, 32);
+xADCTaskCreate(osPriorityNormal+1); // (arg) = priority
+osThreadId retThrd =  xLcdTaskCreate(osPriorityNormal+0,32);
+retThrd= xLcdmsgsetTaskCreate(osPriorityNormal+0,32);
+retThrd = xCID004TaskCreate(osPriorityNormal+0);
+
+===============================================================================
+(osPriorityNormal+2)
+
+Qidret = xCanTxTaskCreate(osPriorityNormal+2, 64); // CanTask priority, Number of msgs in queue
+xMailboxTaskCreate(osPriorityNormal+2); // (arg) = priority
+Thrdret = xGevcuTaskCreate(osPriorityNormal+2); // (arg) = priority
+
+===============================================================================
+(osPriorityNormal+1)
+
+xGatewayTaskCreate(osPriorityNormal+1); // (arg) = priority
+Thrdret = xSpiOutTaskCreate(osPriorityNormal+1);
+xADCTaskCreate(osPriorityNormal+1); // (arg) = priority
+
+===============================================================================
+(osPriorityNormal+0)
+
+osThreadDef(defaultTask, StartDefaultTask, osPriorityNormal, 0, 448);
+Thrdret = xSerialTaskSendCreate(osPriorityNormal+0);	// Create task and set Task priority
+ret = xSerialTaskReceiveCreate(osPriorityNormal+0);
+Qidret = xCdcTxTaskSendCreate(osPriorityNormal+0); // arg = Priority level
+Thrdret = xBeepTaskCreate(osPriorityNormal+0, 32);
+Thrdret = xLEDTaskCreate(osPriorityNormal+0, 32);
+osThreadId retThrd =  xLcdTaskCreate(osPriorityNormal+0,32);
+retThrd= xLcdmsgsetTaskCreate(osPriorityNormal+0,32);
+retThrd = xCID004TaskCreate(osPriorityNormal+0);
