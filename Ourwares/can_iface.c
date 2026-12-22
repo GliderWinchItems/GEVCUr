@@ -24,11 +24,15 @@ This simplifies the issue of disabling of interrupts
 #include "stm32f407.h" 	// **** CHEATING (processor dependent) ****
 #endif
 
+#include <stdbool.h>
+#include <stdio.h>
 #include <malloc.h>
 #include "stm32f4xx_hal.h"
 #include "stm32f4xx_hal_can.h"
 #include "can_iface.h"
 #include "DTW_counter.h"
+#include "FreeRTOS.h"
+#include "can_err_send.h"
 
 /* Debugging */
 #include "morse.h"
@@ -37,16 +41,22 @@ extern struct CAN_CTLBLOCK* pctl1;
 extern CAN_HandleTypeDef hcan1;
 extern CAN_HandleTypeDef hcan2;
 
-
 /* Abort feature--which may hang TX! */
 #define YESABORTCODE
 
-/* Uncomment to cause TX msgs bit set to appear as received after sent. */
+/* Uncomment to cause TX msgs sent to appear in a buffer as if received. */
 //#define CANMSGLOOPBACKALL
 
 /* subroutine declarations */
 static void loadmbx2(struct CAN_CTLBLOCK* pctl);
 static void moveremove2(struct CAN_CTLBLOCK* pctl);
+
+/* DEBLUG HELPERS: Error callback (put it here for CAN error debugging.)*/
+uint32_t  SCE_ESRreg;
+struct CANERRCT* pctl_canerrct_addr;
+struct CANERRCT* pctl_canerrct__prev_addr;
+uint32_t SCEerrorctr[2];
+
 
 #define MAXCANMODULES	4	// Max number of CAN modules + 1
 /* Pointers to control blocks for each CAN module */
@@ -244,6 +254,22 @@ taskENTER_CRITICAL();
 
 	/* NOTE: pctl->tsknote gets initialized
       when 'MailboxTask' calls 'can_iface_mbx_init' */
+
+	// Init counts of CAN msgs and errors for tx & rx
+	pctl->canerrct_tx.tot_ct = 0;  // Running ct good & errs
+	pctl->canerrct_tx.err_ct = 0;  // Running ct errors
+	pctl->canerrct_tx.latch_flag = 0; // Multi-err lockout latch
+	pctl->canerrct_tx.tck_ct = xTaskGetTickCount(); // Current tick count
+
+	// rx starts off the same as tx
+	pctl->canerrct_rx      = pctl->canerrct_tx; 
+
+	// Previous counts used for sending differences
+	pctl->canerrct_tx_prev = pctl->canerrct_tx;
+	pctl->canerrct_rx_prev = pctl->canerrct_tx;
+
+	// Initialize the CAN msg structs (tx, rx)
+  can_err_send_init(pctl);
 
 taskEXIT_CRITICAL();
 
@@ -452,12 +478,22 @@ void HAL_CAN_TxMailbox0CompleteCallback(CAN_HandleTypeDef *phcan)
 {
 	struct CAN_CTLBLOCK* pctl = getpctl(phcan); // Lookup our pointer
 
+//debug helper (only good for CAN1)
+pctl_canerrct_addr = &pctl->canerrct_tx;	
+pctl_canerrct__prev_addr = &pctl->canerrct_tx_prev;	
+
 	/* Loop back CAN =>TX<= msgs. */
 volatile	struct CAN_POOLBLOCK* p = pctl->pend.plinknext;
 	struct CANRCVBUFN ncan;
 	ncan.pctl = pctl;
 	ncan.can = p->can;
-	
+
+uint32_t tsr = phcan->Instance->TSR;
+if ((tsr & CAN_TSR_TERR0) != 0) 
+	SCEerrorctr[0] += 1;
+
+	pctl->canerrct_tx.tot_ct +=1; // Running count of tx msgs.
+
 	/* Either loop back all, or msg-by-msg select loopback */
 #ifndef CANMSGLOOPBACKALL
 	// Check of loopback bit in msg is set
@@ -488,17 +524,111 @@ void HAL_CAN_TxMailbox0AbortCallback(CAN_HandleTypeDef *phcan)
 {
 #ifdef YESABORTCODE
 	struct CAN_CTLBLOCK* pctl = getpctl(phcan);
+
 	loadmbx2(pctl);		// Load mailbox 0.  Mailbox should be available/empty.
 	pctl->abortflag = 0;
 #endif
 }
 
-/* Error callback */
 void HAL_CAN_ErrorCallback(CAN_HandleTypeDef *phcan)
-{
+{	
+	// Lookup pointer to control block, given phcan pointer)
 	struct CAN_CTLBLOCK* pctl = getpctl(phcan);
-	if ((phcan->ErrorCode & HAL_CAN_ERROR_TX_ALST0) != 0 )
-	{
+
+  uint32_t err = HAL_CAN_GetError(phcan);
+
+//====== Google AI #1 =========================================
+#if 0
+    // Mask only the 6 Last Error Code (LEC) flags
+  uint32_t lec_flags = err & (HAL_CAN_ERROR_STF |  // Stuff error
+                              HAL_CAN_ERROR_FOR |  // Form error
+                              HAL_CAN_ERROR_ACK |  // Ack error
+                              HAL_CAN_ERROR_BR  |  // Bit recessive error
+                              HAL_CAN_ERROR_BD  |  // Bit dominant error
+                              HAL_CAN_ERROR_CRC);  // CRC error
+
+    if (lec_flags != 0U) 
+    {  // ACK, Bit Recessive, and Bit Dominant errors are always TX errors.
+       // Stuff/Form/CRC are TX errors if any TX mailbox is currently busy.
+       bool is_tx_error = (lec_flags & (HAL_CAN_ERROR_ACK | HAL_CAN_ERROR_BR | HAL_CAN_ERROR_BD)) != 0U ||
+                           (HAL_CAN_GetTxMailboxesFreeLevel(phcan) < 3U);
+
+       if (is_tx_error) {
+           pctl->tx_err_ct++;
+       } 
+       else 
+       {
+           pctl->rx_err_ct++;
+       }
+
+       pctl->tot_err_ct++;
+
+        // Flood Protection: Mute LEC notifications if errors spike >50 in 100 ms
+        if (window_err_count >= MAX_ERRORS_PER_WINDOW) 
+        {
+            HAL_CAN_DeactivateNotification(phcan, CAN_IT_LAST_ERROR_CODE);
+        }
+    }
+#else
+//====== Google AI #2 =========================================
+
+    // Filter for actual protocol/bus errors (ignore pure state warnings if desired)
+    if (err & (HAL_CAN_ERROR_STF | HAL_CAN_ERROR_FOR | HAL_CAN_ERROR_ACK | 
+               HAL_CAN_ERROR_BR  | HAL_CAN_ERROR_BD  | HAL_CAN_ERROR_CRC))
+    {
+        // Check if any TX mailbox is currently busy transmitting (TME0..2 == 0)
+        bool is_transmitting = ((phcan->Instance->TSR & CAN_TSR_TME) != CAN_TSR_TME);
+
+        if (is_transmitting)
+        { // CAN is xmitting, i.e. TX
+            if (pctl->canerrct_tx.latch_flag == 0)
+            { // This is the first of possible multiple errors
+                pctl->canerrct_tx.latch_flag = 1; // Prevent counting multiple errors
+                pctl->canerrct_tx.err_ct += 1;
+            }
+        }
+        else
+        {
+            // No TX active, so the error occurred during reception, i.e. RX
+            if (pctl->canerrct_rx.latch_flag != 0 )
+            {
+                pctl->canerrct_rx.latch_flag = 1; // Prevent counting multiple errors
+                pctl->canerrct_rx.err_ct += 1;
+            }
+        }
+    }
+#endif
+#if 0 // AI stuff
+// Clear TX latch when transmission succeeds or is aborted
+void HAL_CAN_TxMailbox0CompleteCallback(CAN_HandleTypeDef *hcan) { tx_error_latched = false; }
+void HAL_CAN_TxMailbox1CompleteCallback(CAN_HandleTypeDef *hcan) { tx_error_latched = false; }
+void HAL_CAN_TxMailbox2CompleteCallback(CAN_HandleTypeDef *hcan) { tx_error_latched = false; }
+void HAL_CAN_TxMailbox0AbortCallback(CAN_HandleTypeDef *hcan)    { tx_error_latched = false; }
+void HAL_CAN_TxMailbox1AbortCallback(CAN_HandleTypeDef *hcan)    { tx_error_latched = false; }
+void HAL_CAN_TxMailbox2AbortCallback(CAN_HandleTypeDef *hcan)    { tx_error_latched = false; }
+
+// Clear RX latch when a valid message finally makes it into a FIFO
+void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)  { rx_error_latched = false; }
+void HAL_CAN_RxFifo1MsgPendingCallback(CAN_HandleTypeDef *hcan)  { rx_error_latched = false; }
+#endif
+
+
+// ============= Original handling code ===================================    
+	// Get Transmit Status Register. 
+	uint32_t tsr = phcan->Instance->TSR;
+
+	// Count (error) entries 	
+	pctl->error_callback_ctr += 1; // Running count
+	SCEerrorctr[1] = pctl->error_callback_ctr; // Save for easy debugging
+
+	pctl->canerrct_tx.latch_flag = 0;// Enable tx error counting	
+
+	// Save register with receive and xmit error counters
+	pctl->error_rectec = phcan->Instance->ESR; // Save CAN register ESR
+	SCE_ESRreg = pctl->error_rectec; // Save for easy debugging
+
+	if ((tsr & HAL_CAN_ERROR_TX_ALST0) != 0 )
+	{ // Arbitration lost
 		pctl->can_errors.can_tx_alst0_err += 1; // Running ct of arb lost: Mostly for debugging/monitoring
 		if ((pctl->pxprv->plinknext->x.xb[2] & SOFTNART) != 0)
 		{ // Here this msg was not to be re-sent, i.e. NART
@@ -506,15 +636,21 @@ void HAL_CAN_ErrorCallback(CAN_HandleTypeDef *phcan)
 		}
 debugTX1c += 1;
 	}
-	else if ((phcan->ErrorCode & HAL_CAN_ERROR_TX_TERR0) != 0 )
+	else 
 	{
-		pctl->pxprv->plinknext->x.xb[0] += 1;	// Count errors for this msg
-		if (pctl->pxprv->plinknext->x.xb[0] > pctl->pxprv->plinknext->x.xb[1])
-		{ // Here, too many error, remove from list
-			pctl->can_errors.can_tx_bombed += 1;	// Number of bombouts
-			moveremove2(pctl);	// Remove msg from pending queue
-		}
-	}	
+		if ((tsr & CAN_TSR_TERR0) != 0 )
+		{
+			SCEerrorctr[0] += 1;
+			#if 0		
+			pctl->pxprv->plinknext->x.xb[0] += 1;	// Count errors for this msg
+			if (pctl->pxprv->plinknext->x.xb[0] > pctl->pxprv->plinknext->x.xb[1])
+			{ // Here, too many error, remove from list
+				pctl->can_errors.can_tx_bombed += 1;	// Number of bombouts
+				moveremove2(pctl);	// Remove msg from pending queue
+			}
+			#endif				
+		}	
+  }
 	loadmbx2(pctl);		// Load mailbox 0.  Mailbox should be available/empty.
 	return;
 }
@@ -544,6 +680,9 @@ debug1 += 1;
 if (pctl == NULL) morse_trap (557);
 //if (pctl == NULL) while(1==1);
 
+	pctl->canerrct_rx.tot_ct += 1; // Running count of rx msgs.
+	pctl->canerrct_rx.latch_flag = 0; // Enable/unlatch rx error counting
+
 	do /* Unload hardware RX FIFO */
 	{
 // NOTE: this could be done directly and avoid the expand/compress overhead
@@ -567,7 +706,9 @@ if (pctl == NULL) morse_trap (557);
 					&xHigherPriorityTaskWoken );
 			}
 		}
+		pctl->canerrct_rx.tot_ct += 1; // Running count of rx msgs.		
 	} while (ret == HAL_OK); //JIC there is more than one in the hw fifo
+
 	portYIELD_FROM_ISR( xHigherPriorityTaskWoken ); // Trigger scheduler
 	return;
 }
@@ -583,21 +724,3 @@ void HAL_CAN_RxFifo1MsgPendingCallback(CAN_HandleTypeDef *phcan)
 	unloadfifo(phcan, CAN_RX_FIFO1);
 	return;
 }
-/* *********************************************************************
- * void HAL_CAN_ErrorCallback(CAN_HandleTypeDef *hcan);
- * @brief	: SCE interrupt callback 
- * @param	: phcan = pointer to 'MX CAN handle (control block)
- * @return	: 
- * *********************************************************************/
-extern struct CAN_CTLBLOCK* pctl0;	// Pointer to CAN1 control block
-void CAN1_SCE_IRQHandler(void)
-{
-return;	
-
-//  pctl0->error_rectec = &hcan1->Instance->CAN_ESR;
-//  if (pctl0->error_rectec > pctl0->error_rectec_max)
-//  	pctl0->error_rectec_max = pctl0->error_rectec;
-    //return;
-}
-
-

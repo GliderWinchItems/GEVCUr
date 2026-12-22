@@ -34,8 +34,13 @@ The CL calibration and ADC->pct position is done via ADC new readings notificati
 #include "mc_state_send.h"
 #include "GevcuEvents.h"
 #include "GevcuStates.h"
+#include "can_iface.h"
+#include "can_err_send.h"
 
 #include "main.h"
+
+extern struct CAN_CTLBLOCK* pctl0;	// Pointer to CAN1 control block
+extern struct CAN_CTLBLOCK* pctl1;	// Pointer to CAN2 control block
 
 // LED versus switches
 struct LEDREQ led_climb    = {LED_CLIMB,   0}; // 
@@ -135,7 +140,6 @@ void GevcuEvents_03(void)
  * *************************************************************************/
 uint32_t dbgev04;
 
-
 void GevcuEvents_04(void)
 {
 	gevcufunction.swtim1ctr += 1;
@@ -149,6 +153,9 @@ void GevcuEvents_04(void)
 
 	/* MC state CAN msg heartbeats. */
 	mc_state_send_hb();
+
+	/* CAN error monitoring heartbeats. CAN1 (pctl0) */
+	can_err_send_hb(pctl0);
 
 	return;
 }

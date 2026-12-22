@@ -20,12 +20,24 @@ at all times.
 #define NULL	0
 #endif
 
+#include <stdbool.h>
+#include <stdio.h>
 #include "stm32f4xx_hal.h"
 #include "stm32f4xx_hal_can.h"
 #include "common_can.h"
 #include "CanTask.h"
 #include "FreeRTOS.h"
 #include "task.h"
+
+
+// CAN msg & err counts with time ticks 
+struct CANERRCT
+{
+	uint32_t tot_ct;  // Running ct good & errs
+	uint32_t err_ct;  // Running ct errors
+	uint32_t tck_ct;  // RTOS tick
+	uint8_t  latch_flag; // 1 = err noted; 0 = clear for 1st err
+};
 
 /* Received CAN msg plus CAN module identification */
 // This allows "someone" to associate the msg with the CAN module
@@ -122,9 +134,22 @@ volatile struct CAN_POOLBLOCK* volatile pxprv;	// pxprv->plinknext points to msg
 	uint32_t	bogusct;	// Count of bogus CAN IDs rejected
 	s8 	ret;		   // Return code from routine call
 
-	uint32_t error_rectec; // CAN_ESR 
-  uint32_t error_rectec_max; // Max of error_rectec
+	// Early attempt: capture errors
+	uint32_t error_rectec; // CAN_ESR register
+	uint32_t error_callback_ctr;
 
+	// CAN error monitoring 
+	struct CANERRCT canerrct_tx;	// Running counts TX
+	struct CANERRCT canerrct_tx_prev; // Previous cts when report sent
+	struct CANERRCT canerrct_rx;	// Running counts RX
+	struct CANERRCT canerrct_rx_prev; // Previous cts when report sent
+	uint32_t canerrct_now_prev;
+  
+  // CAN msgs for sending CAN error monitoring
+  // (see can_err_msg.c for payload layout)
+  struct CANTXQMSG canerrmsg_tx; 
+	struct CANTXQMSG canerrmsg_rx;
+	
 	uint8_t canidx;
 };
 

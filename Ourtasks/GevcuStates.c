@@ -445,6 +445,7 @@ void GevcuStates_GEVCU_ARM_TRANSITION(void)
 			// Place ptr to struct w ptr 
 	 		if (LcdmsgsetTaskQHandle != NULL)
     		xQueueSendToBack(LcdmsgsetTaskQHandle, &lcdi2cfunc, 0);
+    		update_state(MC_ARMED, MCS_ARMED_MVCL); // Update state and send CAN msg
 		}
 		return;
 	}
@@ -469,7 +470,7 @@ void GevcuStates_GEVCU_ARM_TRANSITION(void)
 }
 /* *************************************************************************
  * void GevcuStates_GEVCU_ARM(void);
- * @brief	: Contactor & DMOC are ready. Keep fingers to yourself.
+ * @brief	: Contactor & DMOC are ready. Keep fingers out of the gears.
  * *************************************************************************/
 void GevcuStates_GEVCU_ARM(void)
 {
@@ -479,7 +480,13 @@ void GevcuStates_GEVCU_ARM(void)
    	GevcuStates_GEVCU_ARM_TRANSITION();
    	break;
 
-   case MCS_ARMED_MAIN:   	
+	case MCS_ARMED_MVCL: // Move CL to zero before ARMED and ready
+		GevcuStates_GEVCU_ARM_TRANSITION();
+		break;   	
+
+   case MCS_ARMED_MAIN: // All is ready.
+     	  	GevcuStates_GEVCU_ARM_TRANSITION();
+   	break;
 
 led_arm.mode = LED_ON; // ARM state LED
 xQueueSendToBack(LEDTaskQHandle,&led_arm,portMAX_DELAY);	

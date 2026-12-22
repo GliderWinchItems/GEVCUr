@@ -416,18 +416,55 @@ DiscoveryF4 LEDs --
 
 	/* Further initialization of mailboxes takes place when tasks start */
 
-	/* Select interrupts for CAN1 */
-	HAL_CAN_ActivateNotification(&hcan1, \
-		CAN_IT_TX_MAILBOX_EMPTY     |  \
-		CAN_IT_RX_FIFO0_MSG_PENDING |  \
-		CAN_IT_RX_FIFO1_MSG_PENDING    );
 
-	/* Select interrupts for CAN2 */
+	/* Select interrupts for CAN1 */
+  uint32_t Hal_flags1;
+  Hal_flags1 = (
+    CAN_IT_TX_MAILBOX_EMPTY     |  \
+    CAN_IT_RX_FIFO0_MSG_PENDING |  \
+    CAN_IT_RX_FIFO1_MSG_PENDING    );
+
+	if (HAL_CAN_ActivateNotification(&hcan1, Hal_flags1) != HAL_OK)
+  {
+    morse_trap(2221); // CAN1 CAN_ActivateNotification failed
+  }
+#if 1  
+  /* Select flags for CAN error handling. */
+  uint32_t Hal_flags2;
+  Hal_flags2 = (
+     CAN_IT_ERROR_WARNING   | /* Error Warning EWGF (TEC/REC >= 96) */
+     CAN_IT_ERROR_PASSIVE   | /* Error Passive EPVF (TEC/REC > 127)*/
+     CAN_IT_BUSOFF          | /* Bus-Off state BOFF */
+     CAN_IT_LAST_ERROR_CODE | /* Protocol errors (Stuff, Form, Ack, Bit, CRC)*/
+     CAN_IT_ERROR          ); /* Master error interrupt enable (Required!)*/
+
+// Direct register setting instead of the following HAL
+//CAN1->IER |= (CAN_IER_ERRIE | CAN_IER_LECIE | CAN_IER_EPVIE | CAN_IER_BOFIE);  
+
+  if (HAL_CAN_ActivateNotification(&hcan1, Hal_flags2) != HAL_OK)
+  {
+    morse_trap(2222); // CAN1 CAN_ActivateNotification failed
+  }
+#endif  
+
+	/* Select interrupts for CAN2 [same as CAN1] */
 #ifdef CONFIGCAN2
-	HAL_CAN_ActivateNotification(&hcan2, \
-		CAN_IT_TX_MAILBOX_EMPTY     |  \
-		CAN_IT_RX_FIFO0_MSG_PENDING |  \
-		CAN_IT_RX_FIFO1_MSG_PENDING    );
+	if (HAL_CAN_ActivateNotification(&hcan2, Hal_flags1) != HAL_OK)
+  {
+    morse_trap(2223); // CAN2 CAN_ActivateNotification failed
+  }
+ /* Select flags for CAN2 error handling. */
+  Hal_flags2 = (
+     CAN_IT_ERROR_WARNING   | /* Error Warning (TEC/REC >= 96) */
+     CAN_IT_ERROR_PASSIVE   | /* Error Passive (TEC/REC > 127)*/
+     CAN_IT_BUSOFF          | /* Bus-Off state*/
+    /* CAN_IT_LAST_ERROR_CODE | Protocol errors (Stuff, Form, Ack, Bit, CRC)*/
+     CAN_IT_ERROR          ); /* Master error interrupt enable (Required!)*/
+
+  if (HAL_CAN_ActivateNotification(&hcan2, Hal_flags2) != HAL_OK)
+  {
+    morse_trap(2224); // CAN2 CAN_ActivateNotification failed
+  }
 #endif
 
 	/* Switch logic from queue loaded by Spi interrupts. */
@@ -457,13 +494,13 @@ DiscoveryF4 LEDs --
 	if (Qidret < 0) morse_trap(210); // Panic LED flashing
 
   /* LCD I2C: message handling. (taskpriority, number buffers). */
-  osThreadId retThrd =  xLcdTaskCreate(osPriorityNormal+0,32);
+  osThreadId retThrd =  xLcdTaskCreate(osPriorityNormal+1,32);
   if (retThrd == NULL) morse_trap(123);
 
   /* LCD I2C: message generation (calls to 'printf or'puts). 
   'printf and overrun stalls take place in this task.  
   (task priority, number in queue of pointer|union) */
-  retThrd= xLcdmsgsetTaskCreate(osPriorityNormal+0,32);
+  retThrd= xLcdmsgsetTaskCreate(osPriorityNormal+1,32);
   if (retThrd == NULL) morse_trap(125);  
 
   /* CAN ID004 sending task. */
@@ -1025,8 +1062,8 @@ static void MX_GPIO_Init(void)
 
 static struct LCDMSGSET lcdi2cfunc1;
 // LCD splash screen                                                        "12345678901234567890"
-static void lcdi2cmsgm1    (union LCDSETVAR u){lcdi2cputs  (&punitd4x20,0,0,"GEVCUr   261208:2115");}
-static void lcdi2cmsgm1deh (union LCDSETVAR u){lcdi2cputs  (&punitd4x20,0,0,"GEVCUrDeh261208:2115");}
+static void lcdi2cmsgm1    (union LCDSETVAR u){lcdi2cputs  (&punitd4x20,0,0,"GEVCUr   261216:2138");}
+static void lcdi2cmsgm1deh (union LCDSETVAR u){lcdi2cputs  (&punitd4x20,0,0,"GEVCUrDeh261216:2138");}
 
 /* USER CODE END 4 */
 
@@ -1059,9 +1096,11 @@ osDelay(50); // Debugging HardFault
 //#define SENDCANTESTMSGSINABURST
 //#define SHOWADCCOMMONCOMPUTATIONS
 //#define TESTLCDPRINTF
-#define DMOCTESTS
+//#define DMOCTESTS
+#define DEFAULTALIVEMSG
 
 	#define DEFAULTTSKBIT00	(1 << 0)  // Task notification bit for sw timer: stackusage
+// DEFAULTTSKBIT01 is not used
 	#define DEFAULTTSKBIT01	(1 << 1)  // Task notification bit for sw timer: something else
 
 	/* A notification copies the internal notification word to this. */
@@ -1174,6 +1213,10 @@ uint8_t chasectr = 0; // Counter for slowing down output rate
 clfunc.state = INITLCD;
 
 
+#ifdef DEFAULTALIVEMSG
+uint32_t dfctr = 0;
+#endif
+
 #ifdef TESTBEEPER
 struct BEEPQ beepqtest;
 beepqtest.duron  = 100;
@@ -1233,6 +1276,9 @@ osDelay(5);
 			if (slowtimectr >= 64)
 			{
 				slowtimectr = 0;
+
+   
+
 #ifdef TESTLCDPRINTF
 extern uint32_t lcddbg;
 		lcdret = lcdprintf(&pbuflcd,lcdrow,0,"\n\r01234 %2d %3d %1d",lcdrow,lcdctr,lcddbg);
@@ -1276,6 +1322,11 @@ yprintf(&pbuf3,"\n\rTIC DUR: %d", DTWTIME - t2_DSUFT);
 t2_DSUFT = DTWTIME;
 yprintf(&pbuf2,"\n\rDTW DUR: %d",t2_DSUFT - t1_DSUFT);
 #endif
+
+#ifdef DEFAULTALIVEMSG
+  if (dfctr++ > 0) // Allow initialization to take place in other tasks
+    yprintf(&pbuf1,"\n\rdefaultTask %5i",dfctr);
+#endif     
 
 
 #ifdef TESTBEEPER
@@ -1453,7 +1504,7 @@ void CallbackdefaultTaskTimer(void const * argument)
 	{
 		xTaskNotifyFromISR(defaultTaskHandle, 
 			DEFAULTTSKBIT00,	/* 'or' bit assigned to buffer to notification value. */
-			eSetBits,      /* Set 'or' option */
+			eSetBits,         /* Set 'or' option */
 			&xHigherPriorityTaskWoken ); 
 	}
 

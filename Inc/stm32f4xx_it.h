@@ -77,6 +77,7 @@ void ADC_IRQHandler(void);
 void CAN1_TX_IRQHandler(void);
 void CAN1_RX0_IRQHandler(void);
 void CAN1_RX1_IRQHandler(void);
+void CAN1_SCE_IRQHandler(void);
 void I2C1_EV_IRQHandler(void);
 void SPI2_IRQHandler(void);
 void USART2_IRQHandler(void);

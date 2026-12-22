@@ -78,7 +78,7 @@ void gevcu_func_init_init(struct GEVCUFUNCTION* p, struct ADCFUNCTION* padc)
 }
 /* *************************************************************************
  * static void canfilt(uint16_t, struct MAILBOXCAN* p);
- *	@brief	: Setup CAN hardware filter with CAN addresses to receive
+ * @brief	: Setup CAN hardware filter with CAN addresses to receive
  * @param	: p    = pointer to ContactorTask
  * *************************************************************************/
 static void canfilt(uint16_t mm, struct MAILBOXCAN* p)
@@ -100,7 +100,7 @@ static void canfilt(uint16_t mm, struct MAILBOXCAN* p)
 }
 /* *************************************************************************
  * void gevcu_func_init_canfilter(struct GEVCUFUNCTION* p);
- *	@brief	: Setup CAN hardware filter with CAN addresses to receive
+ * @brief	: Setup CAN hardware filter with CAN addresses to receive
  * @param	: p    = pointer to Gevcu function parameters
  * *************************************************************************/
 void gevcu_func_init_canfilter(struct GEVCUFUNCTION* p)

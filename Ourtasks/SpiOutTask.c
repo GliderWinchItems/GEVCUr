@@ -54,7 +54,7 @@ void StartSpiOutTask(void* argument)
 osThreadId xSpiOutTaskCreate(uint32_t taskpriority)
 {
 	BaseType_t ret = xTaskCreate(StartSpiOutTask, "SpiOutTask",\
-     (64), NULL, taskpriority,\
+     (80), NULL, taskpriority,\
      &SpiOutTaskHandle);
 	if (ret != pdPASS) return NULL;
 
