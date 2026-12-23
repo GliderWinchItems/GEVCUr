@@ -57,7 +57,7 @@ void GevcuUpdates(void)
 	}
 
 	/* MC state heartbeat. */
-	 mc_state_send_hb();
+	 //mc_state_send_hb();
 
 	/* Reset new & various flags. */
 	gevcufunction.evstat &= ~(

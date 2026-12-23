@@ -67,7 +67,7 @@ void can_err_send_hb(struct CAN_CTLBLOCK* pctl)
 	if ((int)(can_err_timer - gevcufunction.swtim1ctr) > 0) 
 		return;
 
-	can_err_timer += CAN_ERR_HBTICKS; // Next ctr time to send.
+	can_err_timer = gevcufunction.swtim1ctr + CAN_ERR_HBTICKS; // Next ctr time to send.
 	can_err_send_can(pctl);
 	return;
 }
