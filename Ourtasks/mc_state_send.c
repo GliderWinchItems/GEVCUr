@@ -48,7 +48,8 @@ void mc_state_send_init(uint32_t ctr)
 	mcstatecan.bits       = 0;       //
 	mcstatecan.can.id     = CANID_MC_STATE; // '26000000','MC',1,5,'U8_U8','MC: Launch state msg'
 	mcstatecan.can.dlc    = 3;
-	statetimectr = gevcufunction.swtim1ctr + MCSTATE_HBTICKS; // Next ctr time to send.
+//	statetimectr = gevcufunction.swtim1ctr + MCSTATE_HBTICKS; // Next ctr time to send.
+
 	return;
 }
 /* ***********************************************************************************************************
@@ -57,11 +58,12 @@ void mc_state_send_init(uint32_t ctr)
  ************************************************************************************************************* */
 void mc_state_send_hb(void)
 {
-	if ((int)(statetimectr - gevcufunction.swtim1ctr) > 0) 
-		return;
-
-	statetimectr = gevcufunction.swtim1ctr + MCSTATE_HBTICKS; // Next ctr time to send.
-	mc_state_send_can();
+	statetimectr += 1;
+	if (statetimectr >= MCSTATE_HBTICKS)
+	{
+		statetimectr = 0;
+		mc_state_send_can();
+	}
 	return;
 }
 /* ***********************************************************************************************************

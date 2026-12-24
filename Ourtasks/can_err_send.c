@@ -52,8 +52,8 @@ void can_err_send_init(struct CAN_CTLBLOCK* pctl)
 	pctl->canerrmsg_tx.can.cd.uc[0] = (pctl->canidx+1) | 0x80; // CAN number (1-3) | TX
 	pctl->canerrmsg_rx.can.cd.uc[0] = (pctl->canidx+1) | 0x00; // CAN number (1-3) | RX
 
-	// Set first report timing
-	can_err_timer = gevcufunction.swtim1ctr + CAN_ERR_HBTICKS;
+	// Offset first msg (versus mc_send_send)
+	can_err_timer = CAN_ERR_HBTICKS/2; 
 
 	return;
 }
@@ -64,12 +64,13 @@ void can_err_send_init(struct CAN_CTLBLOCK* pctl)
  ************************************************************************************************************* */
 void can_err_send_hb(struct CAN_CTLBLOCK* pctl)
 {
-	if ((int)(can_err_timer - gevcufunction.swtim1ctr) > 0) 
-		return;
-
-	can_err_timer = gevcufunction.swtim1ctr + CAN_ERR_HBTICKS; // Next ctr time to send.
-	can_err_send_can(pctl);
-	return;
+	can_err_timer += 1;
+	if (can_err_timer >= CAN_ERR_HBTICKS)
+	{
+		can_err_timer = 0;
+		can_err_send_can(pctl);
+	}
+	return;	
 }
 /* ***********************************************************************************************************
  * static uint16_t diff(uint32_t hi, uint32_t lo);

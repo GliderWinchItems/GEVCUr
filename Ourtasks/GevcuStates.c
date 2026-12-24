@@ -485,8 +485,6 @@ void GevcuStates_GEVCU_ARM(void)
 		break;   	
 
    case MCS_ARMED_MAIN: // All is ready.
-     	  	GevcuStates_GEVCU_ARM_TRANSITION();
-   	break;
 
 led_arm.mode = LED_ON; // ARM state LED
 xQueueSendToBack(LEDTaskQHandle,&led_arm,portMAX_DELAY);	
